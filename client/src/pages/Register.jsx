@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, Lock, User, ArrowRight, AlertCircle, ShoppingBag } from 'lucide-react';
+import { Mail, Lock, User, ArrowRight, AlertCircle } from 'lucide-react';
+import BrandLogo from '../components/BrandLogo';
 import { useAuth } from '../context/AuthContext';
 
 const Register = () => {
@@ -28,9 +29,7 @@ const Register = () => {
       <div className="w-full max-w-sm">
         <div className="glass-panel rounded-xl p-6 sm:p-8 space-y-6">
           <div className="text-center space-y-2">
-            <div className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 font-bold mb-2 shadow-xs">
-              <ShoppingBag className="w-5 h-5" />
-            </div>
+            <BrandLogo className="w-12 h-12 mx-auto mb-1" />
             <h1 className="text-xl font-semibold tracking-tight text-white">Create Account</h1>
             <p className="text-xs text-white/50">Register to access curated products and orders</p>
           </div>

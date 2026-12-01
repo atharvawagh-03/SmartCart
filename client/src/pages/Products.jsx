@@ -8,6 +8,7 @@ import { useWishlist } from '../context/WishlistContext';
 import { formatCurrency } from '../utils/currency';
 import { DEFAULT_PRODUCT_IMAGE, handleImageError } from '../utils/imageFallback';
 import ThemeToggle from '../components/ThemeToggle';
+import BrandLogo from '../components/BrandLogo';
 
 const Products = () => {
   const { user } = useAuth();
@@ -99,6 +100,7 @@ const Products = () => {
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="flex items-center gap-2">
+              <BrandLogo className="w-6 h-6 shrink-0" />
               <span className="text-base font-semibold tracking-tight text-white">SmartCart</span>
               <span className="text-white/30 text-xs">/</span>
               <span className="text-xs font-medium text-white/60">Catalog</span>

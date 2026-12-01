@@ -5,6 +5,7 @@ import { Users, ShoppingBag, IndianRupee, ArrowUpRight, Package, Plus, Search, E
 import { Link } from 'react-router-dom';
 import { formatCurrency, formatCurrencyCompact } from '../utils/currency';
 import ThemeToggle from '../components/ThemeToggle';
+import BrandLogo from '../components/BrandLogo';
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -211,6 +212,7 @@ const AdminDashboard = () => {
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="flex items-center gap-2">
+              <BrandLogo className="w-6 h-6 shrink-0" />
               <span className="text-base font-semibold tracking-tight text-white">SmartCart</span>
               <span className="text-white/30 text-xs">/</span>
               <span className="text-xs font-medium text-white/60">Admin Operations</span>

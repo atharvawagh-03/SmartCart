@@ -18,6 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatCurrency } from '../utils/currency';
 import { formatAddressLines } from '../utils/address';
 import ThemeToggle from '../components/ThemeToggle';
+import BrandLogo from '../components/BrandLogo';
 
 const TRACKING_STEPS = ['Pending', 'Processing', 'Shipped', 'Delivered'];
 
@@ -234,6 +235,7 @@ const MyOrders = () => {
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="flex items-center gap-2">
+              <BrandLogo className="w-6 h-6 shrink-0" />
               <span className="text-base font-semibold tracking-tight text-white">SmartCart</span>
               <span className="text-white/30 text-xs">/</span>
               <span className="text-xs font-medium text-white/60">My Orders</span>

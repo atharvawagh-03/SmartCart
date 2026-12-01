@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Settings as SettingsIcon, Bell, Shield, Lock, Globe, Moon, Sun, ChevronRight } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import BrandLogo from '../components/BrandLogo';
 
 const Settings = () => {
   const [notifications, setNotifications] = useState(true);
@@ -52,6 +53,7 @@ const Settings = () => {
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="flex items-center gap-2">
+              <BrandLogo className="w-6 h-6 shrink-0" />
               <span className="text-base font-semibold tracking-tight text-white">SmartCart</span>
               <span className="text-white/30 text-xs">/</span>
               <span className="text-xs font-medium text-white/60">Settings</span>

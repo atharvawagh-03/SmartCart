@@ -40,6 +40,7 @@ import RecommendedProducts from '../components/RecommendedProducts';
 import UserMenu from '../components/UserMenu';
 import Hero3DVisual from '../components/Hero3DVisual';
 import ThemeToggle from '../components/ThemeToggle';
+import BrandLogo from '../components/BrandLogo';
 
 const Home = () => {
   const { user } = useAuth();
@@ -114,10 +115,8 @@ const Home = () => {
       {/* ── Navigation Header ── */}
       <header className="sticky top-0 z-40 bg-surface/90 backdrop-blur-md border-b border-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 flex items-center justify-center font-bold text-sm tracking-tight shadow-xs">
-              <ShoppingBag className="w-4 h-4" />
-            </div>
+          <div className="flex items-center gap-2.5">
+            <BrandLogo className="w-8 h-8 shrink-0" />
             <span className="text-base font-semibold tracking-tight text-white">
               SmartCart
             </span>
@@ -205,11 +204,6 @@ const Home = () => {
             
             {/* Left Content Column */}
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                <span className="font-mono text-[11px] tracking-wide uppercase">Engineered Retail Platform</span>
-              </div>
-              
               <div className="space-y-3">
                 <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-white leading-[1.12]">
                   Curated electronics, essentials, and everyday design.
@@ -624,7 +618,7 @@ const Home = () => {
         {/* ── Footer ── */}
         <footer className="pt-4 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/50">
           <div className="flex items-center gap-2">
-            <ShoppingBag className="w-3.5 h-3.5 text-white/60" />
+            <BrandLogo className="w-5 h-5 shrink-0" />
             <span>SmartCart &copy; {new Date().getFullYear()}</span>
           </div>
           <div className="flex items-center gap-5">

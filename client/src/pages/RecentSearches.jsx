@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Clock, Search, X, Trash2 } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
+import BrandLogo from '../components/BrandLogo';
 
 const RecentSearches = () => {
   const [searches, setSearches] = useState(() => {
@@ -48,6 +49,7 @@ const RecentSearches = () => {
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="flex items-center gap-2">
+              <BrandLogo className="w-6 h-6 shrink-0" />
               <span className="text-base font-semibold tracking-tight text-white">SmartCart</span>
               <span className="text-white/30 text-xs">/</span>
               <span className="text-xs font-medium text-white/60">Recent Searches</span>

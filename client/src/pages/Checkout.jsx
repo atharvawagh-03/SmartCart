@@ -7,6 +7,7 @@ import { CheckCircle2, AlertCircle, ArrowLeft, Package, CreditCard, MapPin } fro
 import { formatCurrency } from '../utils/currency';
 import AddressForm from '../components/AddressForm';
 import ThemeToggle from '../components/ThemeToggle';
+import BrandLogo from '../components/BrandLogo';
 import { emptyAddress, addressFromProfile, validateAddressForm } from '../utils/address';
 
 const Checkout = () => {
@@ -143,6 +144,7 @@ const Checkout = () => {
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="flex items-center gap-2">
+              <BrandLogo className="w-6 h-6 shrink-0" />
               <span className="text-base font-semibold tracking-tight text-white">SmartCart</span>
               <span className="text-white/30 text-xs">/</span>
               <span className="text-xs font-medium text-white/60">Checkout</span>
