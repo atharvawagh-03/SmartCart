@@ -1,5 +1,57 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+/**
+ * Generates smooth closed rounded-rectangle perimeter points in the XZ plane.
+ * Sampling intermediate points along straight edges prevents CatmullRomCurve3
+ * from bowing or creating pinched corners.
+ */
+function createRoundedRectPoints(width, depth, y, radius, cornerSegs = 10) {
+  const hw = width / 2;
+  const hd = depth / 2;
+  const r = Math.min(radius, hw * 0.45, hd * 0.45);
+  const pts = [];
+
+  const pushLine = (x1, z1, x2, z2, steps = 4) => {
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      pts.push(new THREE.Vector3(x1 + (x2 - x1) * t, y, z1 + (z2 - z1) * t));
+    }
+  };
+
+  const pushArc = (cx, cz, startAngle, endAngle) => {
+    for (let i = 0; i <= cornerSegs; i++) {
+      const a = startAngle + ((endAngle - startAngle) * i) / cornerSegs;
+      pts.push(new THREE.Vector3(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r));
+    }
+  };
+
+  // Front-right corner (+x, +z) -> Front-left (-x, +z) -> Back-left (-x, -z) -> Back-right (+x, -z)
+  pushArc(hw - r, hd - r, 0, Math.PI / 2);
+  pushLine(hw - r, hd, -hw + r, hd);
+  pushArc(-hw + r, hd - r, Math.PI / 2, Math.PI);
+  pushLine(-hw, hd - r, -hw, -hd + r);
+  pushArc(-hw + r, -hd + r, Math.PI, (Math.PI * 3) / 2);
+  pushLine(-hw + r, -hd, hw - r, -hd);
+  pushArc(hw - r, -hd + r, (Math.PI * 3) / 2, Math.PI * 2);
+  pushLine(hw, -hd + r, hw, hd - r);
+
+  return pts;
+}
+
+/**
+ * Helper to create a smooth cylinder connecting two 3D points.
+ */
+function createStrutBetween(p1, p2, radius, material, radialSegs = 14) {
+  const dir = new THREE.Vector3().subVectors(p2, p1);
+  const len = dir.length();
+  const geo = new THREE.CylinderGeometry(radius, radius, len, radialSegs);
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.position.copy(p1).addScaledVector(dir, 0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return mesh;
+}
 
 const Hero3DVisual = () => {
   const containerRef = useRef(null);
@@ -11,12 +63,12 @@ const Hero3DVisual = () => {
 
     // ── Scene, Camera, Renderer ──
     const scene = new THREE.Scene();
-    
+
     const width = container.clientWidth;
     const height = container.clientHeight || 420;
 
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
-    camera.position.set(2.8, 2.2, 5.8);
+    camera.position.set(2.9, 2.25, 5.85);
     camera.lookAt(0, 0.2, 0);
 
     const renderer = new THREE.WebGLRenderer({
@@ -27,26 +79,26 @@ const Hero3DVisual = () => {
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.3;
+    renderer.toneMappingExposure = 1.25;
 
     container.appendChild(renderer.domElement);
 
     // ── Studio Lighting ──
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.15);
     scene.add(ambientLight);
 
-    // Key studio light (cool daylight)
-    const keyLight = new THREE.DirectionalLight(0xffffff, 3.0);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3b82f6, 0.65);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.8);
     keyLight.position.set(6, 8, 5);
     scene.add(keyLight);
 
-    // Fill light (cobalt tint to reflect brand identity)
-    const fillLight = new THREE.DirectionalLight(0x3b82f6, 2.2);
+    const fillLight = new THREE.DirectionalLight(0x3b82f6, 2.0);
     fillLight.position.set(-6, 3, -2);
     scene.add(fillLight);
 
-    // Rim light from rear-top
-    const rimLight = new THREE.PointLight(0x93c5fd, 3.5, 20);
+    const rimLight = new THREE.PointLight(0x93c5fd, 3.2, 20);
     rimLight.position.set(0, 5, -4);
     scene.add(rimLight);
 
@@ -56,14 +108,14 @@ const Hero3DVisual = () => {
     shadowCanvas.height = 128;
     const ctx = shadowCanvas.getContext('2d');
     const gradient = ctx.createRadialGradient(64, 64, 10, 64, 64, 60);
-    gradient.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
-    gradient.addColorStop(0.5, 'rgba(0, 0, 0, 0.2)');
+    gradient.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
+    gradient.addColorStop(0.5, 'rgba(0, 0, 0, 0.18)');
     gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 128, 128);
 
     const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
-    const shadowGeo = new THREE.PlaneGeometry(3.8, 3.8);
+    const shadowGeo = new THREE.PlaneGeometry(3.9, 3.9);
     const shadowMat = new THREE.MeshBasicMaterial({
       map: shadowTexture,
       transparent: true,
@@ -72,213 +124,326 @@ const Hero3DVisual = () => {
     });
     const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
     shadowMesh.rotation.x = -Math.PI / 2;
-    shadowMesh.position.y = -1.35;
+    shadowMesh.position.y = -1.36;
     scene.add(shadowMesh);
 
-    // ── Materials ──
+    // ── Smooth Materials ──
     const chromeMat = new THREE.MeshStandardMaterial({
-      color: 0xd4d4d8,
-      metalness: 0.95,
-      roughness: 0.18,
+      color: 0xe4e4e7,
+      metalness: 0.92,
+      roughness: 0.16,
     });
 
     const wireMat = new THREE.MeshStandardMaterial({
-      color: 0xa1a1aa,
-      metalness: 0.9,
-      roughness: 0.25,
+      color: 0xb4b4bd,
+      metalness: 0.88,
+      roughness: 0.22,
     });
 
     const brandBlueMat = new THREE.MeshStandardMaterial({
       color: 0x2563eb,
-      metalness: 0.3,
-      roughness: 0.25,
+      metalness: 0.25,
+      roughness: 0.28,
+    });
+
+    const softBlueMat = new THREE.MeshStandardMaterial({
+      color: 0x3b82f6,
+      metalness: 0.2,
+      roughness: 0.35,
     });
 
     const rubberMat = new THREE.MeshStandardMaterial({
       color: 0x18181b,
-      metalness: 0.1,
-      roughness: 0.85,
+      metalness: 0.12,
+      roughness: 0.78,
     });
 
     const packageKraftMat = new THREE.MeshStandardMaterial({
-      color: 0xd97706,
-      roughness: 0.7,
+      color: 0xd98a36,
+      roughness: 0.68,
+      metalness: 0.04,
+    });
+
+    const whiteLabelMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.5,
       metalness: 0.05,
     });
 
-    const packageTapeMat = new THREE.MeshStandardMaterial({
-      color: 0x2563eb,
-      roughness: 0.4,
-      metalness: 0.2,
-    });
-
     const gadgetMat = new THREE.MeshStandardMaterial({
-      color: 0x09090b,
-      metalness: 0.9,
-      roughness: 0.15,
+      color: 0x111827,
+      metalness: 0.82,
+      roughness: 0.2,
     });
 
-    const screenMat = new THREE.MeshBasicMaterial({
+    const screenMat = new THREE.MeshStandardMaterial({
       color: 0x1d4ed8,
+      emissive: 0x1e40af,
+      emissiveIntensity: 0.65,
+      roughness: 0.15,
+      metalness: 0.3,
+    });
+
+    const slateBoxMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      metalness: 0.35,
+      roughness: 0.35,
+    });
+
+    const emeraldBagMat = new THREE.MeshStandardMaterial({
+      color: 0x0f766e,
+      roughness: 0.55,
+      metalness: 0.08,
+    });
+
+    const amberGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xb45309,
+      metalness: 0.1,
+      roughness: 0.15,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.1,
+    });
+
+    const creamJarMat = new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      roughness: 0.25,
+      metalness: 0.1,
+    });
+
+    const goldAccentMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      metalness: 0.85,
+      roughness: 0.2,
+    });
+
+    const cushionMat = new THREE.MeshStandardMaterial({
+      color: 0x27272a,
+      roughness: 0.75,
+      metalness: 0.05,
     });
 
     // ── Main Cart Assembly Group ──
     const cartRoot = new THREE.Group();
     scene.add(cartRoot);
 
-    // 1. BASKET PERIMETER TOP RIM
-    const topRimGeo = new THREE.BoxGeometry(2.1, 0.05, 1.5);
-    const topRimWire = new THREE.WireframeGeometry(topRimGeo);
-    const topRim = new THREE.LineSegments(
-      topRimWire,
-      new THREE.LineBasicMaterial({ color: 0x60a5fa, linewidth: 2 })
-    );
-    topRim.position.set(0, 0.8, 0);
-    cartRoot.add(topRim);
+    // Basket taper dimensions
+    const topW = 2.16;
+    const topD = 1.52;
+    const topY = 0.8;
+    const topR = 0.19;
 
-    // Solid top tube rail
-    const rimPoints = [
-      new THREE.Vector3(-1.05, 0.8, -0.75),
-      new THREE.Vector3(1.05, 0.8, -0.75),
-      new THREE.Vector3(1.05, 0.8, 0.75),
-      new THREE.Vector3(-1.05, 0.8, 0.75),
-      new THREE.Vector3(-1.05, 0.8, -0.75),
-    ];
-    const rimCurve = new THREE.CatmullRomCurve3(rimPoints, true);
-    const rimTubeGeo = new THREE.TubeGeometry(rimCurve, 32, 0.03, 8, true);
-    const rimTube = new THREE.Mesh(rimTubeGeo, chromeMat);
+    const botW = 1.84;
+    const botD = 1.26;
+    const botY = -0.2;
+    const botR = 0.15;
+
+    // 1. SMOOTH TUBULAR TOP RIM (no jagged wireframe box)
+    const rimCurve = new THREE.CatmullRomCurve3(
+      createRoundedRectPoints(topW, topD, topY, topR, 12),
+      true,
+      'centripetal',
+      0.1
+    );
+    const rimTube = new THREE.Mesh(
+      new THREE.TubeGeometry(rimCurve, 120, 0.032, 16, true),
+      chromeMat
+    );
     cartRoot.add(rimTube);
 
-    // 2. BASKET BOTTOM FLOOR
-    const floorPoints = [
-      new THREE.Vector3(-0.9, -0.2, -0.65),
-      new THREE.Vector3(0.9, -0.2, -0.65),
-      new THREE.Vector3(0.9, -0.2, 0.65),
-      new THREE.Vector3(-0.9, -0.2, 0.65),
-      new THREE.Vector3(-0.9, -0.2, -0.65),
-    ];
-    const floorCurve = new THREE.CatmullRomCurve3(floorPoints, true);
-    const floorTubeGeo = new THREE.TubeGeometry(floorCurve, 32, 0.025, 8, true);
-    const floorTube = new THREE.Mesh(floorTubeGeo, chromeMat);
-    cartRoot.add(floorTube);
-
-    // 3. VERTICAL BASKET WIRE RIBS
-    const wireCylGeo = new THREE.CylinderGeometry(0.012, 0.012, 1.0, 6);
-    
-    // Front & Back wall wire ribs
-    for (let x = -0.95; x <= 0.95; x += 0.18) {
-      // Front wire
-      const wireF = new THREE.Mesh(wireCylGeo, wireMat);
-      wireF.position.set(x, 0.3, 0.7);
-      cartRoot.add(wireF);
-
-      // Back wire
-      const wireB = new THREE.Mesh(wireCylGeo, wireMat);
-      wireB.position.set(x, 0.3, -0.7);
-      cartRoot.add(wireB);
-    }
-
-    // Side wall wire ribs
-    const sideWireGeo = new THREE.CylinderGeometry(0.012, 0.012, 1.0, 6);
-    for (let z = -0.65; z <= 0.65; z += 0.18) {
-      const wireL = new THREE.Mesh(sideWireGeo, wireMat);
-      wireL.position.set(-0.98, 0.3, z);
-      cartRoot.add(wireL);
-
-      const wireR = new THREE.Mesh(sideWireGeo, wireMat);
-      wireR.position.set(0.98, 0.3, z);
-      cartRoot.add(wireR);
-    }
-
-    // Horizontal wire rungs running around the basket
-    const levels = [0.05, 0.3, 0.55];
-    levels.forEach((lvl) => {
-      const rungPoints = [
-        new THREE.Vector3(-0.98, lvl, -0.7),
-        new THREE.Vector3(0.98, lvl, -0.7),
-        new THREE.Vector3(0.98, lvl, 0.7),
-        new THREE.Vector3(-0.98, lvl, 0.7),
-        new THREE.Vector3(-0.98, lvl, -0.7),
-      ];
-      const rungCurve = new THREE.CatmullRomCurve3(rungPoints, true);
-      const rungGeo = new THREE.TubeGeometry(rungCurve, 32, 0.012, 6, true);
-      const rung = new THREE.Mesh(rungGeo, wireMat);
-      cartRoot.add(rung);
-    });
-
-    // 4. ERGONOMIC PUSH HANDLE
-    const handleStrutL = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.6, 8),
-      chromeMat
-    );
-    handleStrutL.position.set(-1.05, 1.0, -0.55);
-    handleStrutL.rotation.z = 0.35;
-    cartRoot.add(handleStrutL);
-
-    const handleStrutR = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.6, 8),
-      chromeMat
-    );
-    handleStrutR.position.set(-1.05, 1.0, 0.55);
-    handleStrutR.rotation.z = 0.35;
-    cartRoot.add(handleStrutR);
-
-    // Crossbar handle with blue grip
-    const handleBar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.035, 0.035, 1.4, 16),
+    // Subtle smooth cobalt bumper accent on front top corners
+    const frontAccentCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(topW / 2 - 0.12, topY, -topD / 2 + 0.12),
+      new THREE.Vector3(topW / 2, topY, 0),
+      new THREE.Vector3(topW / 2 - 0.12, topY, topD / 2 - 0.12),
+    ]);
+    const frontBumper = new THREE.Mesh(
+      new THREE.TubeGeometry(frontAccentCurve, 32, 0.036, 16, false),
       brandBlueMat
     );
-    handleBar.position.set(-1.22, 1.25, 0);
-    handleBar.rotation.x = Math.PI / 2;
-    cartRoot.add(handleBar);
+    cartRoot.add(frontBumper);
 
-    // 5. LOWER CHASSIS & WHEEL BASE
-    const legL = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.03, 0.03, 1.1, 8),
+    // 2. SMOOTH BASKET BOTTOM PERIMETER + FLOOR WIRE GRID
+    const floorCurve = new THREE.CatmullRomCurve3(
+      createRoundedRectPoints(botW, botD, botY, botR, 12),
+      true,
+      'centripetal',
+      0.1
+    );
+    const floorTube = new THREE.Mesh(
+      new THREE.TubeGeometry(floorCurve, 120, 0.026, 16, true),
       chromeMat
     );
-    legL.position.set(0.7, -0.7, 0.6);
-    legL.rotation.z = 0.15;
-    cartRoot.add(legL);
+    cartRoot.add(floorTube);
 
-    const legR = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.03, 0.03, 1.1, 8),
+    // Cross floor wires so items rest on a smooth realistic grid
+    for (let x = -0.72; x <= 0.72; x += 0.18) {
+      const wire = createStrutBetween(
+        new THREE.Vector3(x, botY, -botD / 2 + 0.03),
+        new THREE.Vector3(x, botY, botD / 2 - 0.03),
+        0.01,
+        wireMat,
+        10
+      );
+      cartRoot.add(wire);
+    }
+    for (let z = -0.46; z <= 0.46; z += 0.18) {
+      const wire = createStrutBetween(
+        new THREE.Vector3(-botW / 2 + 0.03, botY, z),
+        new THREE.Vector3(botW / 2 - 0.03, botY, z),
+        0.01,
+        wireMat,
+        10
+      );
+      cartRoot.add(wire);
+    }
+
+    // 3. TAPERED VERTICAL BASKET WIRE RIBS (smooth 12-seg cylinders)
+    // Front & back wall ribs
+    for (let x = -0.82; x <= 0.82; x += 0.205) {
+      const ratioX = x / (topW / 2);
+      const bx = ratioX * (botW / 2);
+
+      cartRoot.add(
+        createStrutBetween(
+          new THREE.Vector3(bx, botY, botD / 2),
+          new THREE.Vector3(x, topY, topD / 2),
+          0.011,
+          wireMat,
+          12
+        )
+      );
+      cartRoot.add(
+        createStrutBetween(
+          new THREE.Vector3(bx, botY, -botD / 2),
+          new THREE.Vector3(x, topY, -topD / 2),
+          0.011,
+          wireMat,
+          12
+        )
+      );
+    }
+
+    // Left & right side wall ribs
+    for (let z = -0.5; z <= 0.5; z += 0.2) {
+      const ratioZ = z / (topD / 2);
+      const bz = ratioZ * (botD / 2);
+
+      cartRoot.add(
+        createStrutBetween(
+          new THREE.Vector3(-botW / 2, botY, bz),
+          new THREE.Vector3(-topW / 2, topY, z),
+          0.011,
+          wireMat,
+          12
+        )
+      );
+      cartRoot.add(
+        createStrutBetween(
+          new THREE.Vector3(botW / 2, botY, bz),
+          new THREE.Vector3(topW / 2, topY, z),
+          0.011,
+          wireMat,
+          12
+        )
+      );
+    }
+
+    // Smooth tapered horizontal wire rungs around basket
+    [0.05, 0.3, 0.55].forEach((lvl) => {
+      const t = (lvl - botY) / (topY - botY);
+      const w = botW + (topW - botW) * t;
+      const d = botD + (topD - botD) * t;
+      const r = botR + (topR - botR) * t;
+      const rungCurve = new THREE.CatmullRomCurve3(
+        createRoundedRectPoints(w, d, lvl, r, 10),
+        true,
+        'centripetal',
+        0.1
+      );
+      const rungMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(rungCurve, 100, 0.012, 12, true),
+        wireMat
+      );
+      cartRoot.add(rungMesh);
+    });
+
+    // 4. CONTINUOUS SMOOTH ERGONOMIC PUSH HANDLE
+    const handlePoints = [
+      new THREE.Vector3(-topW / 2 + 0.05, topY, -0.54),
+      new THREE.Vector3(-1.16, 1.02, -0.54),
+      new THREE.Vector3(-1.26, 1.21, -0.52),
+      new THREE.Vector3(-1.28, 1.24, -0.38),
+      new THREE.Vector3(-1.28, 1.24, 0),
+      new THREE.Vector3(-1.28, 1.24, 0.38),
+      new THREE.Vector3(-1.26, 1.21, 0.52),
+      new THREE.Vector3(-1.16, 1.02, 0.54),
+      new THREE.Vector3(-topW / 2 + 0.05, topY, 0.54),
+    ];
+    const handleCurve = new THREE.CatmullRomCurve3(handlePoints, false, 'centripetal', 0.25);
+    const handleTube = new THREE.Mesh(
+      new THREE.TubeGeometry(handleCurve, 80, 0.028, 16, false),
       chromeMat
     );
-    legR.position.set(0.7, -0.7, -0.6);
-    legR.rotation.z = 0.15;
-    cartRoot.add(legR);
+    cartRoot.add(handleTube);
 
-    const legBackL = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.03, 0.03, 1.1, 8),
+    // Smooth capsule grip sleeve in brand blue
+    const handleGrip = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.043, 0.78, 12, 24),
+      brandBlueMat
+    );
+    handleGrip.position.set(-1.28, 1.24, 0);
+    handleGrip.rotation.x = Math.PI / 2;
+    cartRoot.add(handleGrip);
+
+    // 5. SMOOTH LOWER CHASSIS & ROUNDED TRAY RACK
+    const baseY = -1.04;
+    const baseCurve = new THREE.CatmullRomCurve3(
+      createRoundedRectPoints(1.76, 1.22, baseY, 0.16, 12),
+      true,
+      'centripetal',
+      0.1
+    );
+    const baseFrame = new THREE.Mesh(
+      new THREE.TubeGeometry(baseCurve, 100, 0.032, 16, true),
       chromeMat
     );
-    legBackL.position.set(-0.7, -0.7, 0.6);
-    legBackL.rotation.z = -0.15;
-    cartRoot.add(legBackL);
+    cartRoot.add(baseFrame);
 
-    const legBackR = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.03, 0.03, 1.1, 8),
-      chromeMat
-    );
-    legBackR.position.set(-0.7, -0.7, -0.6);
-    legBackR.rotation.z = -0.15;
-    cartRoot.add(legBackR);
+    // Lower tray wire ribs (smooth rack instead of a sharp slab)
+    for (let z = -0.45; z <= 0.45; z += 0.15) {
+      cartRoot.add(
+        createStrutBetween(
+          new THREE.Vector3(-0.84, baseY, z),
+          new THREE.Vector3(0.84, baseY, z),
+          0.011,
+          wireMat,
+          10
+        )
+      );
+    }
 
-    // Lower Tray Rack
-    const bottomRack = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 0.02, 1.1),
-      chromeMat
-    );
-    bottomRack.position.set(0, -1.05, 0);
-    cartRoot.add(bottomRack);
+    // 4 smooth curved support struts connecting chassis to basket floor
+    const strutSpecs = [
+      [new THREE.Vector3(0.7, baseY, 0.56), new THREE.Vector3(0.75, -0.62, 0.58), new THREE.Vector3(0.68, botY, 0.54)],
+      [new THREE.Vector3(0.7, baseY, -0.56), new THREE.Vector3(0.75, -0.62, -0.58), new THREE.Vector3(0.68, botY, -0.54)],
+      [new THREE.Vector3(-0.7, baseY, 0.56), new THREE.Vector3(-0.78, -0.62, 0.58), new THREE.Vector3(-0.68, botY, 0.54)],
+      [new THREE.Vector3(-0.7, baseY, -0.56), new THREE.Vector3(-0.78, -0.62, -0.58), new THREE.Vector3(-0.68, botY, -0.54)],
+    ];
+    strutSpecs.forEach((pts) => {
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.25);
+      const strut = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 24, 0.028, 16, false),
+        chromeMat
+      );
+      cartRoot.add(strut);
+    });
 
-    // 6. FOUR CASTER WHEELS
+    // 6. SMOOTH CASTER WHEELS
     const wheelPositions = [
-      [0.85, -1.2, 0.6],
-      [0.85, -1.2, -0.6],
-      [-0.85, -1.2, 0.6],
-      [-0.85, -1.2, -0.6],
+      [0.72, -1.21, 0.56],
+      [0.72, -1.21, -0.56],
+      [-0.72, -1.21, 0.56],
+      [-0.72, -1.21, -0.56],
     ];
 
     const wheelMeshes = [];
@@ -287,133 +452,358 @@ const Hero3DVisual = () => {
       const wheelGroup = new THREE.Group();
       wheelGroup.position.set(x, y, z);
 
-      // Caster fork bracket
-      const fork = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.04, 0.15, 8),
+      // Smooth rounded caster stem
+      const stem = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.036, 0.09, 10, 18),
         chromeMat
       );
-      fork.position.set(0, 0.1, 0);
-      wheelGroup.add(fork);
+      stem.position.set(0, 0.1, 0);
+      wheelGroup.add(stem);
 
-      // Tire (rubber rim)
+      // High-poly smooth tire
       const tire = new THREE.Mesh(
-        new THREE.TorusGeometry(0.12, 0.04, 12, 24),
+        new THREE.TorusGeometry(0.115, 0.04, 20, 40),
         rubberMat
       );
       tire.rotation.y = Math.PI / 2;
       wheelGroup.add(tire);
 
-      // Center chrome hub
+      // Smooth chrome hub & domed axle cap
       const hub = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.06, 0.08, 12),
+        new THREE.CylinderGeometry(0.072, 0.072, 0.068, 24),
         chromeMat
       );
       hub.rotation.z = Math.PI / 2;
       wheelGroup.add(hub);
 
+      const capL = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 12), softBlueMat);
+      capL.position.x = 0.035;
+      wheelGroup.add(capL);
+
+      const capR = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 12), softBlueMat);
+      capR.position.x = -0.035;
+      wheelGroup.add(capR);
+
       cartRoot.add(wheelGroup);
       wheelMeshes.push(tire);
     });
 
-    // 7. REAL SHOPPING ITEMS SITTING INSIDE THE CART
+    // 7. SMOOTHED SHOPPING ITEMS LOADED INSIDE THE CART
 
-    // Item A: E-Commerce Delivery Parcel Box with Brand Tape
+    // Item A: Rounded Delivery Parcel Box with Blue Tape & Shipping Label
     const parcelGroup = new THREE.Group();
-    parcelGroup.position.set(-0.25, 0.35, 0.1);
-    parcelGroup.rotation.set(0.1, 0.3, -0.15);
+    parcelGroup.position.set(-0.36, 0.14, -0.15);
+    parcelGroup.rotation.set(0.03, 0.16, -0.05);
 
     const parcelBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.85, 0.65, 0.65),
+      new RoundedBoxGeometry(0.72, 0.54, 0.56, 5, 0.045),
       packageKraftMat
     );
     parcelGroup.add(parcelBox);
 
     const tapeH = new THREE.Mesh(
-      new THREE.BoxGeometry(0.86, 0.12, 0.66),
-      packageTapeMat
+      new RoundedBoxGeometry(0.73, 0.09, 0.57, 4, 0.02),
+      brandBlueMat
     );
     parcelGroup.add(tapeH);
 
     const tapeV = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.66, 0.66),
-      packageTapeMat
+      new RoundedBoxGeometry(0.09, 0.55, 0.57, 4, 0.02),
+      brandBlueMat
     );
     parcelGroup.add(tapeV);
 
+    const shippingLabel = new THREE.Mesh(
+      new RoundedBoxGeometry(0.24, 0.015, 0.16, 2, 0.006),
+      whiteLabelMat
+    );
+    shippingLabel.position.set(0.16, 0.272, 0.12);
+    parcelGroup.add(shippingLabel);
+
     cartRoot.add(parcelGroup);
 
-    // Item B: Sleek Flagship Smartphone with Glowing Bezel
+    // Item B: Sleek Aluminum Laptop propped at back-left
+    const laptopGroup = new THREE.Group();
+    laptopGroup.position.set(-0.42, 0.44, 0.34);
+    laptopGroup.rotation.set(-0.24, 0.2, -0.1);
+
+    const laptopBody = new THREE.Mesh(
+      new RoundedBoxGeometry(0.72, 0.5, 0.045, 5, 0.02),
+      chromeMat
+    );
+    laptopGroup.add(laptopBody);
+
+    const laptopScreen = new THREE.Mesh(
+      new RoundedBoxGeometry(0.64, 0.42, 0.01, 4, 0.005),
+      gadgetMat
+    );
+    laptopScreen.position.z = -0.022;
+    laptopGroup.add(laptopScreen);
+
+    const laptopGlowDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.028, 16, 12),
+      softBlueMat
+    );
+    laptopGlowDot.scale.z = 0.3;
+    laptopGlowDot.position.z = 0.022;
+    laptopGroup.add(laptopGlowDot);
+
+    cartRoot.add(laptopGroup);
+
+    // Item C: Footwear / Sneaker Box (front-right base)
+    const shoeBoxGroup = new THREE.Group();
+    shoeBoxGroup.position.set(0.42, 0.02, 0.16);
+    shoeBoxGroup.rotation.set(0.0, -0.2, 0.04);
+
+    const shoeBoxBase = new THREE.Mesh(
+      new RoundedBoxGeometry(0.62, 0.34, 0.44, 5, 0.035),
+      slateBoxMat
+    );
+    shoeBoxGroup.add(shoeBoxBase);
+
+    const shoeBoxLid = new THREE.Mesh(
+      new RoundedBoxGeometry(0.65, 0.09, 0.47, 4, 0.025),
+      brandBlueMat
+    );
+    shoeBoxLid.position.y = 0.14;
+    shoeBoxGroup.add(shoeBoxLid);
+
+    const shoeBoxTag = new THREE.Mesh(
+      new RoundedBoxGeometry(0.16, 0.06, 0.015, 2, 0.005),
+      whiteLabelMat
+    );
+    shoeBoxTag.position.set(0.15, 0, 0.22);
+    shoeBoxGroup.add(shoeBoxTag);
+
+    cartRoot.add(shoeBoxGroup);
+
+    // Item D: Flagship Smartphone with Rounded Bezel & Triple Camera Island
     const phoneGroup = new THREE.Group();
-    phoneGroup.position.set(0.4, 0.45, -0.15);
-    phoneGroup.rotation.set(-0.25, 0.5, 0.2);
+    phoneGroup.position.set(0.54, 0.46, -0.2);
+    phoneGroup.rotation.set(-0.2, 0.45, 0.14);
 
     const phoneBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.85, 0.05),
+      new RoundedBoxGeometry(0.36, 0.74, 0.048, 5, 0.022),
       gadgetMat
     );
     phoneGroup.add(phoneBody);
 
     const phoneScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.38, 0.78),
+      new RoundedBoxGeometry(0.32, 0.68, 0.012, 4, 0.006),
       screenMat
     );
-    phoneScreen.position.z = 0.026;
+    phoneScreen.position.z = 0.022;
     phoneGroup.add(phoneScreen);
 
-    // Camera module bump on rear
     const cameraBump = new THREE.Mesh(
-      new THREE.BoxGeometry(0.15, 0.15, 0.02),
-      gadgetMat
+      new RoundedBoxGeometry(0.14, 0.15, 0.018, 4, 0.008),
+      slateBoxMat
     );
-    cameraBump.position.set(-0.1, 0.3, -0.035);
+    cameraBump.position.set(-0.08, 0.25, -0.026);
     phoneGroup.add(cameraBump);
+
+    [
+      [-0.11, 0.28],
+      [-0.05, 0.25],
+      [-0.11, 0.22],
+    ].forEach(([lx, ly]) => {
+      const lens = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.012, 18),
+        chromeMat
+      );
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(lx, ly, -0.034);
+      phoneGroup.add(lens);
+    });
 
     cartRoot.add(phoneGroup);
 
-    // Item C: Over-Ear Audio Headphones Box
-    const audioBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 0.5, 0.45),
-      new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        metalness: 0.5,
-        roughness: 0.3,
-      })
-    );
-    audioBox.position.set(0.2, 0.15, 0.25);
-    audioBox.rotation.set(0.05, -0.4, 0.1);
-    cartRoot.add(audioBox);
+    // Item E: Actual 3D Wireless Over-Ear Headphones resting on top of the Parcel
+    const headphoneGroup = new THREE.Group();
+    headphoneGroup.position.set(-0.18, 0.57, -0.02);
+    headphoneGroup.rotation.set(0.38, 0.42, -0.18);
 
-    // 8. FLOATING KINETIC SMART BADGE (Interactive Verified Tag)
+    const headband = new THREE.Mesh(
+      new THREE.TorusGeometry(0.22, 0.026, 18, 40, Math.PI),
+      gadgetMat
+    );
+    headphoneGroup.add(headband);
+
+    [-0.22, 0.22].forEach((sideX) => {
+      const earCup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.105, 0.105, 0.055, 24),
+        slateBoxMat
+      );
+      earCup.rotation.z = Math.PI / 2;
+      earCup.position.set(sideX, -0.02, 0);
+      headphoneGroup.add(earCup);
+
+      const earPad = new THREE.Mesh(
+        new THREE.TorusGeometry(0.085, 0.026, 16, 28),
+        cushionMat
+      );
+      earPad.rotation.y = Math.PI / 2;
+      earPad.position.set(sideX > 0 ? sideX - 0.025 : sideX + 0.025, -0.02, 0);
+      headphoneGroup.add(earPad);
+
+      const earRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.08, 0.008, 12, 28),
+        softBlueMat
+      );
+      earRing.rotation.y = Math.PI / 2;
+      earRing.position.set(sideX > 0 ? sideX + 0.028 : sideX - 0.028, -0.02, 0);
+      headphoneGroup.add(earRing);
+    });
+
+    cartRoot.add(headphoneGroup);
+
+    // Item F: Portable Cylindrical Bluetooth Speaker (front-left)
+    const speakerGroup = new THREE.Group();
+    speakerGroup.position.set(0.05, 0.02, -0.34);
+    speakerGroup.rotation.set(0.14, 0.28, Math.PI / 2 - 0.12);
+
+    const speakerBody = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.115, 0.26, 14, 24),
+      brandBlueMat
+    );
+    speakerGroup.add(speakerBody);
+
+    [-0.16, 0.16].forEach((capY) => {
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.095, 0.095, 0.025, 24),
+        rubberMat
+      );
+      cap.position.y = capY;
+      speakerGroup.add(cap);
+    });
+
+    cartRoot.add(speakerGroup);
+
+    // Item G: Boutique Fashion Shopping Bag with Curved Handles (mid-right)
+    const bagGroup = new THREE.Group();
+    bagGroup.position.set(-0.04, 0.34, 0.34);
+    bagGroup.rotation.set(0.06, -0.28, 0.05);
+
+    const bagBody = new THREE.Mesh(
+      new RoundedBoxGeometry(0.38, 0.5, 0.22, 5, 0.042),
+      emeraldBagMat
+    );
+    bagGroup.add(bagBody);
+
+    [-0.075, 0.075].forEach((hz) => {
+      const bagHandle = new THREE.Mesh(
+        new THREE.TorusGeometry(0.085, 0.013, 12, 28, Math.PI),
+        whiteLabelMat
+      );
+      bagHandle.position.set(0, 0.24, hz);
+      bagGroup.add(bagHandle);
+    });
+
+    cartRoot.add(bagGroup);
+
+    // Item H: Skincare Serum Bottle & Cream Jar resting on top of the Sneaker Box
+    const beautyGroup = new THREE.Group();
+    beautyGroup.position.set(0.42, 0.34, 0.18);
+
+    const serumBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.072, 0.072, 0.2, 24),
+      amberGlassMat
+    );
+    serumBody.position.set(-0.09, 0.02, 0.04);
+    beautyGroup.add(serumBody);
+
+    const serumShoulder = new THREE.Mesh(
+      new THREE.SphereGeometry(0.072, 20, 16),
+      amberGlassMat
+    );
+    serumShoulder.position.set(-0.09, 0.12, 0.04);
+    beautyGroup.add(serumShoulder);
+
+    const serumCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.036, 0.04, 0.045, 20),
+      goldAccentMat
+    );
+    serumCollar.position.set(-0.09, 0.19, 0.04);
+    beautyGroup.add(serumCollar);
+
+    const serumBulb = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.022, 0.038, 10, 16),
+      whiteLabelMat
+    );
+    serumBulb.position.set(-0.09, 0.23, 0.04);
+    beautyGroup.add(serumBulb);
+
+    const creamJar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.088, 0.082, 0.1, 24),
+      creamJarMat
+    );
+    creamJar.position.set(0.11, -0.02, -0.04);
+    beautyGroup.add(creamJar);
+
+    const creamLid = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.09, 0.032, 24),
+      goldAccentMat
+    );
+    creamLid.position.set(0.11, 0.042, -0.04);
+    beautyGroup.add(creamLid);
+
+    cartRoot.add(beautyGroup);
+
+    // Item I: Extra Bulk Box resting smoothly on the Lower Chassis Tray
+    const lowerBoxGroup = new THREE.Group();
+    lowerBoxGroup.position.set(0.02, -0.87, 0);
+    lowerBoxGroup.rotation.set(0, 0.06, 0);
+
+    const lowerBox = new THREE.Mesh(
+      new RoundedBoxGeometry(0.76, 0.28, 0.54, 5, 0.035),
+      slateBoxMat
+    );
+    lowerBoxGroup.add(lowerBox);
+
+    const lowerBoxStripe = new THREE.Mesh(
+      new RoundedBoxGeometry(0.77, 0.06, 0.55, 4, 0.015),
+      softBlueMat
+    );
+    lowerBoxStripe.position.y = 0.04;
+    lowerBoxGroup.add(lowerBoxStripe);
+
+    cartRoot.add(lowerBoxGroup);
+
+    // 8. SMOOTH FLOATING KINETIC SMART BADGE
     const badgeGroup = new THREE.Group();
-    badgeGroup.position.set(1.2, 0.9, 0.6);
+    badgeGroup.position.set(1.22, 0.92, 0.58);
 
-    const badgeRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.25, 0.025, 12, 32),
-      new THREE.MeshStandardMaterial({
-        color: 0x3b82f6,
-        metalness: 0.8,
-        roughness: 0.2,
-      })
+    const badgeRingOuter = new THREE.Mesh(
+      new THREE.TorusGeometry(0.24, 0.02, 16, 48),
+      softBlueMat
     );
-    badgeGroup.add(badgeRing);
+    badgeGroup.add(badgeRingOuter);
 
-    const badgeGem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.14, 0),
+    const badgeRingInner = new THREE.Mesh(
+      new THREE.TorusGeometry(0.17, 0.014, 14, 40),
+      chromeMat
+    );
+    badgeRingInner.rotation.x = Math.PI / 3;
+    badgeGroup.add(badgeRingInner);
+
+    const badgeCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.115, 32, 24),
       new THREE.MeshPhysicalMaterial({
         color: 0x60a5fa,
         emissive: 0x2563eb,
-        emissiveIntensity: 0.5,
-        metalness: 0.9,
-        roughness: 0.1,
+        emissiveIntensity: 0.45,
+        metalness: 0.7,
+        roughness: 0.12,
+        clearcoat: 1.0,
       })
     );
-    badgeGroup.add(badgeGem);
+    badgeGroup.add(badgeCore);
     cartRoot.add(badgeGroup);
 
     // ── Mouse & Touch Drag Interaction ──
     let mouseX = 0;
     let mouseY = 0;
-    let targetX = 0.45; // Default aesthetic 3/4 front angle
+    let targetX = 0.45;
     let targetY = 0.15;
     let isDragging = false;
     let previousPointerX = 0;
@@ -467,32 +857,27 @@ const Hero3DVisual = () => {
 
     // ── Animation Loop ──
     let animationFrameId;
-    let clock = new THREE.Clock();
+    const clock = new THREE.Clock();
 
     const animate = () => {
       animationFrameId = requestAnimationFrame(animate);
       const elapsedTime = clock.getElapsedTime();
 
-      // Gentle auto-rotation when not dragging
       if (!isDragging) {
         targetX += 0.0025;
       }
 
-      // Smooth damping interpolation
       cartRoot.rotation.y += (targetX + mouseX - cartRoot.rotation.y) * 0.05;
       cartRoot.rotation.x += (targetY - mouseY - cartRoot.rotation.x) * 0.05;
 
-      // Realistic suspension floating motion
       const floatY = Math.sin(elapsedTime * 1.8) * 0.06;
       cartRoot.position.y = floatY;
       shadowMesh.scale.setScalar(1 + floatY * 0.8);
 
-      // Floating verified smart tag spinning and bobbing
-      badgeGroup.position.y = 0.9 + Math.sin(elapsedTime * 2.5) * 0.08;
-      badgeRing.rotation.y = elapsedTime * 1.5;
-      badgeGem.rotation.x = elapsedTime * 2.0;
+      badgeGroup.position.y = 0.92 + Math.sin(elapsedTime * 2.5) * 0.08;
+      badgeRingOuter.rotation.y = elapsedTime * 1.4;
+      badgeRingInner.rotation.z = elapsedTime * 1.8;
 
-      // Subtle wheel idle micro-rotation
       wheelMeshes.forEach((tire, idx) => {
         tire.rotation.x = elapsedTime * (0.8 + idx * 0.1);
       });
@@ -514,43 +899,35 @@ const Hero3DVisual = () => {
         container.removeChild(renderer.domElement);
       }
 
-      // Dispose geometries & materials
-      topRimGeo.dispose();
-      topRimWire.dispose();
-      rimTubeGeo.dispose();
-      floorTubeGeo.dispose();
-      wireCylGeo.dispose();
-      sideWireGeo.dispose();
-      shadowGeo.dispose();
-      shadowTexture.dispose();
-      parcelBox.geometry.dispose();
-      phoneBody.geometry.dispose();
-      phoneScreen.geometry.dispose();
-      audioBox.geometry.dispose();
-      badgeRing.geometry.dispose();
-      badgeGem.geometry.dispose();
+      const disposedMaterials = new Set();
+      scene.traverse((obj) => {
+        if (obj.geometry) {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (!disposedMaterials.has(m)) {
+              m.dispose();
+              disposedMaterials.add(m);
+            }
+          });
+        }
+      });
 
-      chromeMat.dispose();
-      wireMat.dispose();
-      brandBlueMat.dispose();
-      rubberMat.dispose();
-      packageKraftMat.dispose();
-      packageTapeMat.dispose();
-      gadgetMat.dispose();
-      screenMat.dispose();
-      shadowMat.dispose();
+      shadowTexture.dispose();
       renderer.dispose();
     };
   }, []);
 
   return (
     <div className="relative w-full h-full min-h-[380px] sm:min-h-[440px] flex items-center justify-center select-none">
-      <div 
-        ref={containerRef} 
+      <div
+        ref={containerRef}
         className="w-full h-full cursor-grab active:cursor-grabbing"
         title="Click and drag to rotate the SmartCart 3D model 360°"
       />
-      
+
       {/* 3D Model Spec Badges */}
       <div className="absolute top-3 right-3 pointer-events-none hidden sm:flex items-center gap-2">
         <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/70 dark:bg-black/40 text-blue-600 dark:text-blue-400 border border-blue-500/20 backdrop-blur-xs">
@@ -559,11 +936,13 @@ const Hero3DVisual = () => {
       </div>
 
       <div className="absolute bottom-3 right-3 pointer-events-none">
-        <span className={`text-[10px] font-mono px-2 py-1 rounded-md border transition-colors ${
-          isInteracting
-            ? 'bg-blue-600/20 text-blue-600 dark:text-blue-400 border-blue-500/30'
-            : 'bg-white/80 dark:bg-black/50 text-slate-700 dark:text-white/50 border-slate-200 dark:border-white/10 backdrop-blur-xs'
-        }`}>
+        <span
+          className={`text-[10px] font-mono px-2 py-1 rounded-md border transition-colors ${
+            isInteracting
+              ? 'bg-blue-600/20 text-blue-600 dark:text-blue-400 border-blue-500/30'
+              : 'bg-white/80 dark:bg-black/50 text-slate-700 dark:text-white/50 border-slate-200 dark:border-white/10 backdrop-blur-xs'
+          }`}
+        >
           {isInteracting ? 'ROTATING MODEL' : 'DRAG TO ROTATE 360°'}
         </span>
       </div>
