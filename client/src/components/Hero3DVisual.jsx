@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -55,7 +55,6 @@ function createStrutBetween(p1, p2, radius, material, radialSegs = 14) {
 
 const Hero3DVisual = () => {
   const containerRef = useRef(null);
-  const [isInteracting, setIsInteracting] = useState(false);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -787,7 +786,7 @@ const Hero3DVisual = () => {
         const deltaX = e.clientX - previousPointerX;
         const deltaY = e.clientY - previousPointerY;
         targetX += deltaX * 0.008;
-        targetY += deltaY * 0.008;
+        targetY = Math.max(-0.5, Math.min(0.65, targetY + deltaY * 0.008));
         previousPointerX = e.clientX;
         previousPointerY = e.clientY;
       } else {
@@ -798,14 +797,12 @@ const Hero3DVisual = () => {
 
     const handlePointerDown = (e) => {
       isDragging = true;
-      setIsInteracting(true);
       previousPointerX = e.clientX;
       previousPointerY = e.clientY;
     };
 
     const handlePointerUp = () => {
       isDragging = false;
-      setIsInteracting(false);
     };
 
     container.addEventListener('pointermove', handlePointerMove);
@@ -886,31 +883,11 @@ const Hero3DVisual = () => {
   }, []);
 
   return (
-    <div className="relative w-full h-full min-h-[380px] sm:min-h-[440px] flex items-center justify-center select-none">
+    <div className="relative w-full h-[380px] sm:h-[440px] flex items-center justify-center select-none">
       <div
         ref={containerRef}
         className="w-full h-full cursor-grab active:cursor-grabbing"
-        title="Click and drag to rotate the SmartCart 3D model 360°"
       />
-
-      {/* 3D Model Spec Badges */}
-      <div className="absolute top-3 right-3 pointer-events-none hidden sm:flex items-center gap-2">
-        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/70 dark:bg-black/40 text-blue-600 dark:text-blue-400 border border-blue-500/20 backdrop-blur-xs">
-          SMARTCART · LOADED
-        </span>
-      </div>
-
-      <div className="absolute bottom-3 right-3 pointer-events-none">
-        <span
-          className={`text-[10px] font-mono px-2 py-1 rounded-md border transition-colors ${
-            isInteracting
-              ? 'bg-blue-600/20 text-blue-600 dark:text-blue-400 border-blue-500/30'
-              : 'bg-white/80 dark:bg-black/50 text-slate-700 dark:text-white/50 border-slate-200 dark:border-white/10 backdrop-blur-xs'
-          }`}
-        >
-          {isInteracting ? 'ROTATING MODEL' : 'DRAG TO ROTATE 360°'}
-        </span>
-      </div>
     </div>
   );
 };
