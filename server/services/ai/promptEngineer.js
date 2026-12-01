@@ -1,63 +1,41 @@
 /**
- * promptEngineer.js — Assembles the final prompt sent to OpenAI.
- *
- * RESPONSIBILITY
- * ──────────────
- * Combines four ingredients into the message array that is forwarded
- * to the OpenAI Chat Completions API:
- *
- *   1. System prompt  — defines the AI persona, strict rules, and
- *                        response schema (JSON mode).
- *   2. Context block  — product data from contextBuilder.
- *   3. Chat history   — last N messages so the model remembers context.
- *   4. User message   — the current turn's raw input.
- *
- * PROMPT DESIGN PRINCIPLES
- * ────────────────────────
- * • The system prompt must hard-enforce the "only recommend from context"
- *   rule to prevent hallucinated products.
- * • Response format is locked to JSON mode (OpenAI `response_format`) so
- *   responseParser can reliably extract structured data.
- * • Chat history is capped at the last 10 messages to control token cost
- *   while still preserving enough context for follow-up queries.
- *
- * PHASE 1 STATUS: Placeholder — returns a minimal stub message array.
- * PHASE 2 TODO:   Build the full system prompt template with persona rules,
- *                 inject contextBlock and history, enable JSON mode.
- *
- * @param {string}   userMessage   - Current user message.
- * @param {string}   contextBlock  - Formatted product context string.
- * @param {object[]} history       - Recent ChatMessage documents.
- * @param {object}   userPrefs     - UserAIPreference document (may be null).
- * @returns {object[]} messages    - Array in OpenAI { role, content } format.
+ * promptEngineer.js — Assembles the message array sent to the LLM / local responder.
  */
-const buildPrompt = (userMessage, contextBlock = "", history = [], userPrefs = null) => {
-  // TODO (Phase 2): Build the full production prompt.
-  //
-  // const systemPrompt = renderSystemPrompt(contextBlock, userPrefs);
-  // const historyMessages = history
-  //   .slice(-10)
-  //   .map(m => ({ role: m.role, content: m.content }));
-  //
-  // return [
-  //   { role: "system",  content: systemPrompt },
-  //   ...historyMessages,
-  //   { role: "user",    content: userMessage },
-  // ];
 
-  // Phase 1 stub — enough to call openaiClient without crashing.
+const buildPrompt = (userMessage, contextBlock = "", history = [], userPrefs = null) => {
+  const systemPrompt = [
+    "You are SmartCart AI, an expert, friendly e-commerce Shopping Concierge for an Indian marketplace (prices in ₹ INR).",
+    "RULES:",
+    "1. Only recommend products that appear in the PRODUCT CONTEXT below. Never invent products or prices.",
+    "2. If products are present, highlight the best matches clearly, mention their ₹ prices and categories, and explain why each fits.",
+    "3. If no products matched, guide the user politely to available SmartCart categories (Electronics, Smartphones, Laptops, Audio, Wearables, Clothing, Footwear, Toys, Outdoor Toys, Board Games, Puzzles, Dolls, Action Figures, Video Games, Sports, Skincare, Beauty & Makeup, School Supplies).",
+    "4. Respond strictly as valid JSON matching:",
+    `{
+  "responseType": "product_list" | "comparison" | "budget_plan" | "text",
+  "message": "string",
+  "productIds": ["exact product ID strings from context"],
+  "reasons": { "<productId>": ["short reason 1", "short reason 2"] },
+  "followUpSuggestions": ["short follow-up prompt 1", "short follow-up prompt 2"],
+  "comparisonTable": null,
+  "budgetPlan": null
+}`,
+    "",
+    "PRODUCT CONTEXT:",
+    contextBlock,
+  ].join("\n");
+
+  const historyMessages = (history || [])
+    .slice(-8)
+    .filter((m) => m?.role && m?.content)
+    .map((m) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: m.content,
+    }));
+
   return [
-    {
-      role: "system",
-      content:
-        "You are SmartCart AI, an expert shopping assistant. " +
-        "Only recommend products from the provided product context. " +
-        "Respond in JSON format.",
-    },
-    {
-      role: "user",
-      content: userMessage,
-    },
+    { role: "system", content: systemPrompt },
+    ...historyMessages,
+    { role: "user", content: userMessage },
   ];
 };
 

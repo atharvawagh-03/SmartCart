@@ -45,10 +45,10 @@ const AIAssistant = () => {
         ref={panelRef}
         className={[
           'fixed z-[300]',
-          'bottom-20 right-4',
+          'bottom-20 right-3 left-3 sm:left-auto',
           'sm:bottom-20 sm:right-6',
-          'w-[calc(100vw-2rem)] max-w-sm',
-          'h-[70vh] max-h-[580px] min-h-[400px]',
+          'sm:w-[420px] max-w-[440px]',
+          'h-[min(75vh,580px)] min-h-[360px]',
           'bg-zinc-950 border border-zinc-800',
           'rounded-xl shadow-2xl',
           'overflow-hidden',

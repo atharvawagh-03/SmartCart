@@ -155,11 +155,11 @@ const ChatWindow = () => {
             onClick={handleSend}
             disabled={!input.trim() || isLoading}
             className="w-8 h-8 rounded-lg bg-blue-600 hover:bg-blue-500
-                       flex items-center justify-center shrink-0
+                       flex items-center justify-center shrink-0 cursor-pointer
                        transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             aria-label="Send message"
           >
-            <Send className="w-3.5 h-3.5 text-white" />
+            <Send className="w-3.5 h-3.5 !text-white" />
           </button>
         </div>
       </div>

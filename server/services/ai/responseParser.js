@@ -1,62 +1,91 @@
 /**
- * responseParser.js — Parses and validates the raw LLM response.
+ * responseParser.js — Parses, validates, and hydrates the LLM/catalog response.
  *
- * RESPONSIBILITY
- * ──────────────
- * OpenAI returns a JSON string (enforced via response_format: json_object).
- * This module:
- *
- *   1. Parses the JSON string safely (handles malformed output gracefully).
- *   2. Validates the response shape against the expected schema.
- *   3. Cross-checks every product ID in the response against the set of
- *      IDs that were actually retrieved — HALLUCINATION GUARD. Any product
- *      ID not in the retrieval set is silently removed before the response
- *      reaches the controller.
- *   4. Returns a guaranteed-safe object the controller can send to the client.
- *
- * WHY THE HALLUCINATION GUARD IS CRITICAL
- * ────────────────────────────────────────
- * Even with a strict system prompt, LLMs occasionally invent product names
- * or IDs. Without this guard, the client could receive product references
- * that don't exist in the database, causing broken UI cards or 404 errors
- * when the frontend tries to fetch product details.
- *
- * PHASE 1 STATUS: Placeholder — returns the stub payload from openaiClient
- *                 unchanged (no real validation needed yet).
- * PHASE 2 TODO:   Implement JSON parsing, schema validation, and the
- *                 hallucination guard cross-check.
- *
- * @param {string}   rawContent      - The raw string from openaiClient.chat().
- * @param {string[]} retrievedIds    - Product IDs that were passed to the prompt.
- * @returns {object} parsed          - Safe, validated response object.
+ * Enforces the hallucination guard against retrieved MongoDB products and
+ * attaches full product objects so the frontend can render inline cards.
  */
-const parseResponse = (rawContent, retrievedIds = []) => {
-  // TODO (Phase 2): Implement real parsing and validation.
-  //
-  // try {
-  //   const parsed = JSON.parse(rawContent);
-  //
-  //   // Hallucination guard — strip any product ID not in retrievedIds
-  //   if (Array.isArray(parsed.products)) {
-  //     parsed.products = parsed.products.filter(p =>
-  //       retrievedIds.includes(p.id)
-  //     );
-  //   }
-  //
-  //   validateSchema(parsed); // throw if required fields are missing
-  //   return parsed;
-  // } catch (err) {
-  //   console.error("[responseParser] Parse failed:", err.message);
-  //   return buildFallbackResponse();
-  // }
 
-  // Phase 1: parse the stub JSON from openaiClient directly.
+const VALID_TYPES = new Set(["text", "product_list", "comparison", "budget_plan", "clarification"]);
+
+function stripCodeFences(raw) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+}
+
+const parseResponse = (rawContent, retrievedProducts = []) => {
+  const productMap = new Map();
+  (retrievedProducts || []).forEach((p) => {
+    if (p?._id) productMap.set(String(p._id), p);
+  });
+
   try {
-    return JSON.parse(rawContent);
-  } catch {
+    const cleaned = stripCodeFences(rawContent);
+    const parsed = JSON.parse(cleaned);
+
+    const reasonsById = parsed.reasons && typeof parsed.reasons === "object" ? parsed.reasons : {};
+
+    // Support either productIds: [id] or products: [id | {_id|id}]
+    const rawRefs = Array.isArray(parsed.productIds)
+      ? parsed.productIds
+      : Array.isArray(parsed.products)
+      ? parsed.products
+      : [];
+
+    const hydratedProducts = [];
+    const seenIds = new Set();
+
+    for (const ref of rawRefs) {
+      const id = typeof ref === "string" ? ref : String(ref?._id || ref?.id || "");
+      if (!id || seenIds.has(id) || !productMap.has(id)) continue;
+      seenIds.add(id);
+
+      const dbProd = productMap.get(id);
+      const customReasons = Array.isArray(reasonsById[id])
+        ? reasonsById[id]
+        : Array.isArray(ref?.reasons)
+        ? ref.reasons
+        : [];
+
+      hydratedProducts.push({
+        _id: String(dbProd._id),
+        name: dbProd.name,
+        price: dbProd.price,
+        category: dbProd.category,
+        stock: dbProd.stock,
+        image: dbProd.image,
+        images: dbProd.image ? [dbProd.image] : [],
+        reasons: customReasons,
+      });
+    }
+
+    let responseType = VALID_TYPES.has(parsed.responseType) ? parsed.responseType : "text";
+    if (responseType === "text" && hydratedProducts.length > 0) {
+      responseType = "product_list";
+    }
+
+    return {
+      responseType,
+      message:
+        typeof parsed.message === "string" && parsed.message.trim()
+          ? parsed.message.trim()
+          : "Here are the best matching products from our catalog.",
+      products: hydratedProducts,
+      followUpSuggestions: Array.isArray(parsed.followUpSuggestions)
+        ? parsed.followUpSuggestions.slice(0, 4)
+        : [],
+      clarificationQuestion: parsed.clarificationQuestion || null,
+      comparisonTable: parsed.comparisonTable || null,
+      budgetPlan: parsed.budgetPlan || null,
+    };
+  } catch (err) {
+    console.error("[responseParser] Parse failed:", err.message);
     return {
       responseType: "text",
-      message: "Sorry, I encountered an issue processing your request. Please try again.",
+      message: "Sorry, I had trouble formatting that answer. Please try rephrasing your question.",
       products: [],
       followUpSuggestions: [],
       clarificationQuestion: null,
