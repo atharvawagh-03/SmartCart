@@ -81,7 +81,7 @@ const Hero3DVisual = () => {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.25;
 
-    container.appendChild(renderer.domElement);
+    container.replaceChildren(renderer.domElement);
 
     // ── Studio Lighting ──
     const ambientLight = new THREE.AmbientLight(0xffffff, 1.15);
@@ -769,37 +769,6 @@ const Hero3DVisual = () => {
 
     cartRoot.add(lowerBoxGroup);
 
-    // 8. SMOOTH FLOATING KINETIC SMART BADGE
-    const badgeGroup = new THREE.Group();
-    badgeGroup.position.set(1.22, 0.92, 0.58);
-
-    const badgeRingOuter = new THREE.Mesh(
-      new THREE.TorusGeometry(0.24, 0.02, 16, 48),
-      softBlueMat
-    );
-    badgeGroup.add(badgeRingOuter);
-
-    const badgeRingInner = new THREE.Mesh(
-      new THREE.TorusGeometry(0.17, 0.014, 14, 40),
-      chromeMat
-    );
-    badgeRingInner.rotation.x = Math.PI / 3;
-    badgeGroup.add(badgeRingInner);
-
-    const badgeCore = new THREE.Mesh(
-      new THREE.SphereGeometry(0.115, 32, 24),
-      new THREE.MeshPhysicalMaterial({
-        color: 0x60a5fa,
-        emissive: 0x2563eb,
-        emissiveIntensity: 0.45,
-        metalness: 0.7,
-        roughness: 0.12,
-        clearcoat: 1.0,
-      })
-    );
-    badgeGroup.add(badgeCore);
-    cartRoot.add(badgeGroup);
-
     // ── Mouse & Touch Drag Interaction ──
     let mouseX = 0;
     let mouseY = 0;
@@ -874,10 +843,6 @@ const Hero3DVisual = () => {
       cartRoot.position.y = floatY;
       shadowMesh.scale.setScalar(1 + floatY * 0.8);
 
-      badgeGroup.position.y = 0.92 + Math.sin(elapsedTime * 2.5) * 0.08;
-      badgeRingOuter.rotation.y = elapsedTime * 1.4;
-      badgeRingInner.rotation.z = elapsedTime * 1.8;
-
       wheelMeshes.forEach((tire, idx) => {
         tire.rotation.x = elapsedTime * (0.8 + idx * 0.1);
       });
@@ -895,7 +860,7 @@ const Hero3DVisual = () => {
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('resize', handleResize);
 
-      if (container && renderer.domElement) {
+      if (container && renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
 
