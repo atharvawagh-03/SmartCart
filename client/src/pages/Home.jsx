@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { Link } from 'react-router-dom';
@@ -28,9 +29,12 @@ import {
   ArrowRight,
   CheckCircle2,
   Truck,
-  Sparkles,
   ShieldCheck,
-  Search
+  Mail,
+  Phone,
+  MapPin,
+  Clock,
+  Send
 } from 'lucide-react';
 import RecommendedProducts from '../components/RecommendedProducts';
 import UserMenu from '../components/UserMenu';
@@ -40,6 +44,15 @@ import ThemeToggle from '../components/ThemeToggle';
 const Home = () => {
   const { user } = useAuth();
   const { cartCount } = useCart();
+
+  const [contactForm, setContactForm] = useState({
+    name: user?.name || '',
+    email: user?.email || '',
+    subject: 'Order & Delivery Support',
+    message: '',
+  });
+  const [contactError, setContactError] = useState('');
+  const [contactSubmitted, setContactSubmitted] = useState(false);
 
   const categories = [
     { name: 'Electronics', icon: Zap },
@@ -71,9 +84,29 @@ const Home = () => {
     { name: 'Kids Clothing', icon: Shirt },
   ];
 
-  const scrollToPicks = () => {
-    const el = document.getElementById('curated-picks');
+  const scrollToSection = (id) => {
+    const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleContactChange = (e) => {
+    const { name, value } = e.target;
+    setContactForm((prev) => ({ ...prev, [name]: value }));
+    if (contactError) setContactError('');
+  };
+
+  const handleContactSubmit = (e) => {
+    e.preventDefault();
+    if (!contactForm.name.trim() || !contactForm.email.trim() || !contactForm.message.trim()) {
+      setContactError('Please fill in your name, email address, and message.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactForm.email.trim())) {
+      setContactError('Please enter a valid email address.');
+      return;
+    }
+    setContactError('');
+    setContactSubmitted(true);
   };
 
   return (
@@ -107,6 +140,20 @@ const Home = () => {
               <Package className="w-3.5 h-3.5" />
               <span>Catalog</span>
             </Link>
+            <button
+              type="button"
+              onClick={() => scrollToSection('about')}
+              className="hidden md:flex items-center text-xs font-medium text-white/70 hover:text-white transition-colors cursor-pointer"
+            >
+              About
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('contact')}
+              className="hidden md:flex items-center text-xs font-medium text-white/70 hover:text-white transition-colors cursor-pointer"
+            >
+              Contact
+            </button>
             {user && (
               <Link 
                 to="/orders"
@@ -183,7 +230,7 @@ const Home = () => {
                 </Link>
                 <button
                   type="button"
-                  onClick={scrollToPicks}
+                  onClick={() => scrollToSection('curated-picks')}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border bg-surface hover:bg-surface-hover text-sm font-medium text-white transition-colors cursor-pointer"
                 >
                   <span>Curated Picks</span>
@@ -343,6 +390,260 @@ const Home = () => {
         <div id="curated-picks">
           <RecommendedProducts />
         </div>
+
+        {/* ── About Us Section ── */}
+        <section id="about" className="glass-panel rounded-2xl p-6 sm:p-10 scroll-mt-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-7 space-y-4">
+              <p className="text-xs font-semibold text-blue-500 uppercase tracking-wider font-mono">
+                About SmartCart
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+                Built for transparent pricing and effortless discovery.
+              </h2>
+              <p className="text-sm text-white/60 leading-relaxed">
+                SmartCart brings together electronics, apparel, home essentials, toys, and sports gear in a single verified storefront. Every product listing reflects real-time inventory levels and honest Indian retail pricing, backed by live shipment tracking and an interactive shopping concierge.
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <Link
+                  to="/products"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-border bg-surface hover:bg-surface-hover text-xs font-medium text-white transition-colors"
+                >
+                  <span>Browse Full Catalog</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('contact')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium text-blue-500 hover:text-blue-400 transition-colors cursor-pointer"
+                >
+                  <span>Get in touch &rarr;</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 grid grid-cols-2 gap-3">
+              <div className="p-4 rounded-xl border border-border bg-background/60 space-y-1">
+                <p className="text-xl font-bold text-white font-mono">30+</p>
+                <p className="text-xs font-medium text-white/80">Departments</p>
+                <p className="text-[11px] text-white/50">Tech, fashion, toys &amp; more</p>
+              </div>
+              <div className="p-4 rounded-xl border border-border bg-background/60 space-y-1">
+                <p className="text-xl font-bold text-white font-mono">Live</p>
+                <p className="text-xs font-medium text-white/80">Stock Sync</p>
+                <p className="text-[11px] text-white/50">Instant inventory updates</p>
+              </div>
+              <div className="p-4 rounded-xl border border-border bg-background/60 space-y-1">
+                <p className="text-xl font-bold text-white font-mono">INR</p>
+                <p className="text-xs font-medium text-white/80">Fair Pricing</p>
+                <p className="text-[11px] text-white/50">Transparent retail values</p>
+              </div>
+              <div className="p-4 rounded-xl border border-border bg-background/60 space-y-1">
+                <p className="text-xl font-bold text-white font-mono">24/7</p>
+                <p className="text-xs font-medium text-white/80">Concierge</p>
+                <p className="text-[11px] text-white/50">Instant product guidance</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Contact Us Section ── */}
+        <section id="contact" className="glass-panel rounded-2xl p-6 sm:p-10 scroll-mt-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-5 space-y-5">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-blue-500 uppercase tracking-wider font-mono">
+                  Contact Us
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+                  Questions or feedback? Let&apos;s talk.
+                </h2>
+                <p className="text-sm text-white/60 leading-relaxed">
+                  Reach out for order assistance, product availability, or partnership inquiries. Our support team responds within one business day.
+                </p>
+              </div>
+
+              <div className="space-y-3 pt-1">
+                <a
+                  href="mailto:support@smartcart.in"
+                  className="flex items-center gap-3 p-3 rounded-xl border border-border bg-background/60 hover:border-zinc-500 dark:hover:border-zinc-700 transition-colors"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
+                    <Mail className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-white/50">Email Support</p>
+                    <p className="text-xs font-medium text-white truncate">support@smartcart.in</p>
+                  </div>
+                </a>
+
+                <div className="flex items-center gap-3 p-3 rounded-xl border border-border bg-background/60">
+                  <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
+                    <Phone className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-white/50">Customer Care</p>
+                    <p className="text-xs font-medium text-white tabular-nums">+91 80 4123 9800</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 p-3 rounded-xl border border-border bg-background/60">
+                  <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
+                    <MapPin className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-white/50">Headquarters</p>
+                    <p className="text-xs font-medium text-white">Indiranagar, Bengaluru, India</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 p-3 rounded-xl border border-border bg-background/60">
+                  <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-white/50">Support Hours</p>
+                    <p className="text-xs font-medium text-white">Mon – Sat, 9:00 AM – 8:00 PM IST</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7">
+              {contactSubmitted ? (
+                <div className="p-8 rounded-xl border border-border bg-background/60 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-base font-semibold text-white">Message Received</h3>
+                  <p className="text-xs text-white/60 max-w-sm mx-auto leading-relaxed">
+                    Thank you, {contactForm.name}. We&apos;ve logged your inquiry under{' '}
+                    <span className="font-medium text-white">{contactForm.subject}</span> and will reply to{' '}
+                    <span className="font-medium text-white">{contactForm.email}</span> shortly.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setContactSubmitted(false);
+                      setContactForm((prev) => ({ ...prev, message: '' }));
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-border bg-surface hover:bg-surface-hover text-xs font-medium text-white transition-colors cursor-pointer"
+                  >
+                    Send Another Message
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleContactSubmit}
+                  className="p-5 sm:p-6 rounded-xl border border-border bg-background/60 space-y-4"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label htmlFor="contact-name" className="text-xs font-medium text-white/80 block">
+                        Your Name
+                      </label>
+                      <input
+                        id="contact-name"
+                        name="name"
+                        type="text"
+                        value={contactForm.name}
+                        onChange={handleContactChange}
+                        placeholder="Your full name"
+                        className="glass-input !pl-3.5"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="contact-email" className="text-xs font-medium text-white/80 block">
+                        Email Address
+                      </label>
+                      <input
+                        id="contact-email"
+                        name="email"
+                        type="email"
+                        value={contactForm.email}
+                        onChange={handleContactChange}
+                        placeholder="you@example.com"
+                        className="glass-input !pl-3.5"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="contact-subject" className="text-xs font-medium text-white/80 block">
+                      Topic
+                    </label>
+                    <select
+                      id="contact-subject"
+                      name="subject"
+                      value={contactForm.subject}
+                      onChange={handleContactChange}
+                      className="glass-input !pl-3.5"
+                    >
+                      <option value="Order & Delivery Support">Order &amp; Delivery Support</option>
+                      <option value="Product Availability & Specs">Product Availability &amp; Specs</option>
+                      <option value="Returns & Refunds">Returns &amp; Refunds</option>
+                      <option value="Supplier Partnership">Supplier Partnership</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="contact-message" className="text-xs font-medium text-white/80 block">
+                      Message
+                    </label>
+                    <textarea
+                      id="contact-message"
+                      name="message"
+                      rows={4}
+                      value={contactForm.message}
+                      onChange={handleContactChange}
+                      placeholder="Tell us how we can help..."
+                      className="glass-input !pl-3.5 resize-none"
+                    />
+                  </div>
+
+                  {contactError && (
+                    <p className="text-xs text-rose-500">{contactError}</p>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="btn-primary !w-auto px-5 py-2.5 text-xs inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send Message</span>
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* ── Footer ── */}
+        <footer className="pt-4 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/50">
+          <div className="flex items-center gap-2">
+            <ShoppingBag className="w-3.5 h-3.5 text-white/60" />
+            <span>SmartCart &copy; {new Date().getFullYear()}</span>
+          </div>
+          <div className="flex items-center gap-5">
+            <Link to="/products" className="hover:text-white transition-colors">
+              Catalog
+            </Link>
+            <button
+              type="button"
+              onClick={() => scrollToSection('about')}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              About
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('contact')}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              Contact
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
   );
