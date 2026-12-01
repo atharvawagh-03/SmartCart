@@ -465,7 +465,7 @@ const Home = () => {
 
               <div className="space-y-3 pt-1">
                 <a
-                  href="mailto:support@smartcart.in"
+                  href="mailto:atharvawagh9690@gmail.com"
                   className="flex items-center gap-3 p-3 rounded-xl border border-border bg-background/60 hover:border-zinc-500 dark:hover:border-zinc-700 transition-colors"
                 >
                   <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
@@ -473,19 +473,22 @@ const Home = () => {
                   </div>
                   <div className="min-w-0">
                     <p className="text-[11px] text-white/50">Email Support</p>
-                    <p className="text-xs font-medium text-white truncate">support@smartcart.in</p>
+                    <p className="text-xs font-medium text-white truncate">atharvawagh9690@gmail.com</p>
                   </div>
                 </a>
 
-                <div className="flex items-center gap-3 p-3 rounded-xl border border-border bg-background/60">
+                <a
+                  href="tel:+918669668483"
+                  className="flex items-center gap-3 p-3 rounded-xl border border-border bg-background/60 hover:border-zinc-500 dark:hover:border-zinc-700 transition-colors"
+                >
                   <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
                     <Phone className="w-4 h-4" />
                   </div>
                   <div>
                     <p className="text-[11px] text-white/50">Customer Care</p>
-                    <p className="text-xs font-medium text-white tabular-nums">+91 80 4123 9800</p>
+                    <p className="text-xs font-medium text-white tabular-nums">+91 8669668483</p>
                   </div>
-                </div>
+                </a>
 
                 <div className="flex items-center gap-3 p-3 rounded-xl border border-border bg-background/60">
                   <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
@@ -493,7 +496,7 @@ const Home = () => {
                   </div>
                   <div>
                     <p className="text-[11px] text-white/50">Headquarters</p>
-                    <p className="text-xs font-medium text-white">Indiranagar, Bengaluru, India</p>
+                    <p className="text-xs font-medium text-white">Nashik, Maharashtra, India</p>
                   </div>
                 </div>
 
